@@ -19,3 +19,7 @@ hermes-upload.db
 bundle.tar.gz
 bundle.log
 prompt.txt
+
+hermes-merged.db
+check*.log
+finalize.log
