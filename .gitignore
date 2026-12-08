@@ -1,0 +1,15 @@
+# the kit's own files: handed out by make.fun, never part of the entry
+cli/
+starter/
+RULES.txt
+competition.yaml
+kit.json
+kit.tar.gz
+main.ts.ref
+
+# local build output (main.ts regenerates it)
+out/
+out2/
+
+node_modules/
+*.log

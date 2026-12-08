@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TOP BINS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23f7f5ee'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2314161a'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --ink:#0b0f14; --paper:#f4f1e8; --ember:#ff6b35; --azure:#38b6ff;
+    --gold:#ffd166; --dim:#9aa4b2;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#05070a;color:var(--paper);
+    font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;user-select:none}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+
+  /* ---------- scoreboard ---------- */
+  #board{position:fixed;top:18px;left:50%;transform:translateX(-50%);
+    display:flex;align-items:stretch;gap:0;border-radius:14px;overflow:hidden;
+    box-shadow:0 10px 40px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.12);
+    background:rgba(9,13,18,.86);backdrop-filter:blur(8px);font-variant-numeric:tabular-nums}
+  #board .side{display:flex;align-items:center;gap:10px;padding:10px 16px;min-width:132px}
+  #board .side.right{flex-direction:row-reverse}
+  #board .crest{width:26px;height:30px;border-radius:6px 6px 12px 12px;position:relative;flex:none}
+  #board .crest:after{content:"";position:absolute;inset:4px 6px auto;height:3px;border-radius:2px;background:rgba(255,255,255,.55)}
+  #board .abbr{font-weight:800;letter-spacing:.12em;font-size:15px}
+  #board .score{font-size:26px;font-weight:900;min-width:28px;text-align:center}
+  #board .mid{display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:8px 18px;background:rgba(255,255,255,.05);border-left:1px solid rgba(255,255,255,.1);
+    border-right:1px solid rgba(255,255,255,.1)}
+  #clock{font-size:19px;font-weight:800;letter-spacing:.08em}
+  #half{font-size:9px;letter-spacing:.28em;color:var(--dim);text-transform:uppercase;margin-top:2px}
+  #board.urgent #clock{color:var(--gold)}
+
+  /* ---------- lower hud ---------- */
+  #hint{position:fixed;left:26px;bottom:22px;font-size:12px;letter-spacing:.06em;color:rgba(244,241,232,.66);
+    line-height:1.9}
+  #hint b{color:var(--paper);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);
+    border-radius:5px;padding:1px 7px;font-weight:700;margin-right:5px}
+  #power{position:fixed;right:28px;bottom:26px;width:170px}
+  #power .lbl{font-size:9px;letter-spacing:.3em;color:var(--dim);margin-bottom:6px}
+  #power .bar{height:8px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
+  #power .fill{height:100%;width:0%;background:linear-gradient(90deg,var(--gold),var(--ember));border-radius:5px}
+  #stamina{margin-top:10px}
+  #stamina .fill{background:linear-gradient(90deg,#7fe3a1,#38b6ff)}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 30%,rgba(20,30,45,.55),rgba(3,5,8,.93));z-index:5}
+  .overlay.hidden{display:none}
+  .panel{width:min(760px,90vw);text-align:center;padding:10px 20px}
+  .kicker{font-size:11px;letter-spacing:.42em;color:var(--gold);text-transform:uppercase}
+  h1{font-size:clamp(46px,8vw,94px);line-height:.94;margin:10px 0 6px;letter-spacing:-.02em;
+    font-weight:900;text-transform:uppercase}
+  h1 .thin{display:block;font-size:.26em;letter-spacing:.5em;color:var(--dim);font-weight:600;margin-top:14px}
+  .tagline{color:rgba(244,241,232,.75);font-size:15px;margin:16px 0 26px}
+  .keys{display:flex;gap:26px;justify-content:center;flex-wrap:wrap;color:rgba(244,241,232,.8);font-size:13px}
+  .keys div{display:flex;flex-direction:column;gap:8px;align-items:center}
+  .keys b{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:8px;
+    padding:6px 12px;font-size:12px;letter-spacing:.08em;min-width:34px;text-align:center}
+  .press{margin-top:30px;font-size:13px;letter-spacing:.28em;color:var(--gold);text-transform:uppercase;
+    animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+  #result h1{font-size:clamp(40px,6.4vw,74px)}
+  #result .scoreline{font-size:clamp(30px,5vw,54px);font-weight:900;letter-spacing:.06em;margin:18px 0 6px;
+    font-variant-numeric:tabular-nums}
+  #result .verdict{color:var(--gold);letter-spacing:.32em;font-size:12px;text-transform:uppercase;margin-bottom:4px}
+  #result .stats{display:flex;gap:34px;justify-content:center;margin:26px 0 8px;color:rgba(244,241,232,.7);font-size:12px}
+  #result .stats b{display:block;font-size:22px;color:var(--paper);margin-bottom:3px;font-weight:800}
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="board">
+  <div class="side left">
+    <div class="crest" style="background:linear-gradient(160deg,#ff6b35,#b23b12)"></div>
+    <div class="abbr">EMB</div>
+    <div class="score" id="score-a">0</div>
+  </div>
+  <div class="mid">
+    <div id="clock">0:00</div>
+    <div id="half">1st half</div>
+  </div>
+  <div class="side right">
+    <div class="crest" style="background:linear-gradient(160deg,#38b6ff,#0f5f92)"></div>
+    <div class="abbr">AZU</div>
+    <div class="score" id="score-b">0</div>
+  </div>
+</div>
+
+<div id="hint" class="hud-only">
+  <b>WASD</b>run &nbsp; <b>SHIFT</b>sprint &nbsp; <b>SPACE</b>shoot / pass &nbsp; <b>C</b>switch player
+</div>
+<div id="power" class="hud-only">
+  <div class="lbl">SHOT POWER</div>
+  <div class="bar"><div class="fill" id="power-fill"></div></div>
+  <div id="stamina">
+    <div class="lbl">STAMINA</div>
+    <div class="bar"><div class="fill" id="stamina-fill" style="width:100%"></div></div>
+  </div>
+</div>
+
+<div class="overlay" id="start">
+  <div class="panel">
+    <div class="kicker">Ember FC &middot; Night League</div>
+    <h1>TOP BINS<span class="thin">ONE MATCH &middot; TWO MINUTES &middot; NO REPLAY</span></h1>
+    <p class="tagline">You are the striker for Ember FC. Beat Azure FC before the floodlights go out &mdash;
+      every goal counts double in the last twenty seconds.</p>
+    <div class="keys">
+      <div><b>W A S D</b>run</div>
+      <div><b>SHIFT</b>sprint</div>
+      <div><b>SPACE</b>shoot / pass</div>
+      <div><b>C</b>switch player</div>
+    </div>
+    <div class="press">Press SPACE to kick off</div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="result">
+  <div class="panel">
+    <div class="kicker" id="res-kicker">Full time</div>
+    <div class="verdict" id="res-verdict">You win</div>
+    <div class="scoreline" id="res-score">0 &ndash; 0</div>
+    <h1 style="font-size:clamp(30px,5vw,52px)"><span id="res-title">TOP BINS</span></h1>
+    <div class="stats">
+      <div><b id="st-shots">0</b>shots</div>
+      <div><b id="st-goals">0</b>goals</div>
+      <div><b id="st-poss">0%</b>possession</div>
+    </div>
+    <div class="press">Press SPACE to play again</div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
