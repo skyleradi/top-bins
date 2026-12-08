@@ -26,3 +26,8 @@ finalize.log
 hermes-upload.db*
 check*.log
 finalize.log
+up.db
+*.db
+*.db-shm
+*.db-wal
+bundle.tar.gz
