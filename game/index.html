@@ -82,6 +82,12 @@
   pointer-events: none;
 }
 #pause .panel { border-color: rgba(255, 214, 106, 0.35); }
+#tactic {
+  position: fixed; top: 92px; left: 50%; transform: translateX(-50%);
+  font-size: 10px; letter-spacing: .34em; color: rgba(255, 214, 106, .92);
+  background: rgba(8, 16, 12, .55); border: 1px solid rgba(255, 214, 106, .28);
+  border-radius: 999px; padding: 3px 12px 2px; pointer-events: none;
+}
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -108,10 +114,12 @@
 </div>
 
 <div id="hint" class="hud-only">
-  <b>WASD</b>run &nbsp; <b>SHIFT</b>sprint &nbsp; <b>SPACE</b>shoot / pass &nbsp; <b>C</b>switch &nbsp; <b>X</b>tackle &nbsp; <b>P</b>pause
+  <b>WASD</b>run &nbsp; <b>SHIFT</b>sprint &nbsp; <b>SPACE</b>shoot &nbsp; <b>F</b>pass &nbsp; <b>C</b>switch<br>
+  <b>X</b>tackle &nbsp; <b>1 2 3</b>shape &nbsp; <b>P</b>pause
 </div>
 
 <canvas id="radar" width="154" height="102"></canvas>
+<div id="tactic" class="hud-only">BALANCED</div>
 <div id="power" class="hud-only">
   <div class="lbl">SHOT POWER</div>
   <div class="bar"><div class="fill" id="power-fill"></div></div>
@@ -141,6 +149,9 @@
       <div><b>SHIFT</b>sprint</div>
       <div><b>SPACE</b>shoot / pass</div>
       <div><b>C</b>switch player</div>
+      <div><b>X</b>tackle</div>
+      <div><b>F</b>pass</div>
+      <div><b>1 2 3</b>shape</div>
     </div>
     <div class="press">Press SPACE to kick off</div>
   </div>

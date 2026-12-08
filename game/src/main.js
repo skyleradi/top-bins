@@ -7,7 +7,7 @@ import { buildStadium } from './pitch.js';
 import { buildTeams } from './player.js';
 import { Ball } from './ball.js';
 import { Match, STATE } from './match.js';
-import { updateAI, keeperSave, attackDir } from './ai.js';
+import { updateAI, keeperSave, attackDir, teamTactics } from './ai.js';
 import { Hud } from './hud.js';
 import { CameraRig } from './camera.js';
 import { audio } from './audio.js';
@@ -23,8 +23,15 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.34;
 app.appendChild(renderer.domElement);
+
+// ?quality=low drops the shadows and the retina buffer: the automated tests run
+// on a software rasteriser, and they are checking the match, not the picture.
+if (new URLSearchParams(location.search).get('quality') === 'low') {
+  renderer.shadowMap.enabled = false;
+  renderer.setPixelRatio(1);
+}
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 600);
@@ -37,16 +44,24 @@ addEventListener('resize', () => {
 });
 
 // light: a cool ambient moon plus one warm key over the pitch
-scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x1b2a1c, 0.65));
-const key = new THREE.DirectionalLight(0xfff1d6, 1.5);
+scene.add(new THREE.HemisphereLight(0xa8c8ff, 0x2e4a34, 1.05));
+const key = new THREE.DirectionalLight(0xfff1d6, 2.1);
 key.position.set(30, 60, 20);
 key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
+key.shadow.mapSize.set(1536, 1536);
+key.shadow.bias = -0.0008;
 key.shadow.camera.left = -70; key.shadow.camera.right = 70;
 key.shadow.camera.top = 70; key.shadow.camera.bottom = -70;
 scene.add(key);
+const fill = new THREE.DirectionalLight(0xbcd6ff, 0.75);
+fill.position.set(-40, 30, -35);
+scene.add(fill);
+const bounce = new THREE.DirectionalLight(0x9fe0a8, 0.35);   // turf bounce
+bounce.position.set(0, -20, 0);
+scene.add(bounce);
 
-buildStadium(scene, renderer);
+let crowdCount = 0;
+crowdCount = buildStadium(scene, renderer).spectators;
 const teams = buildTeams(scene);
 const ball = new Ball(scene);
 const match = new Match();
@@ -82,6 +97,47 @@ function shoot() {
   ball.kick(dir, p, p * SHOT.lift);
   audio.kick(p);
   match.stats.shots += 1;
+}
+
+// ---------- tactics ----------
+// Three shapes the player can call with 1 / 2 / 3.  They change where the AI
+// holds its line, how hard it presses, and what it costs in stamina, so the
+// same match plays differently without touching the controls.
+const STRATEGIES = [
+  { key: 'press', label: 'HIGH PRESS', line: 1, press: 1.35, drain: 1.45 },
+  { key: 'balanced', label: 'BALANCED', line: 0, press: 1, drain: 1 },
+  { key: 'low', label: 'LOW BLOCK', line: -1, press: 0.7, drain: 0.8 },
+];
+let strategy = STRATEGIES[1];
+
+function setStrategy(i) {
+  strategy = STRATEGIES[i];
+  teamTactics.ember.line = strategy.line;
+  teamTactics.ember.press = strategy.press;
+  const el = document.getElementById('tactic');
+  if (el) el.textContent = strategy.label;
+}
+
+// A pass, not a shot: pick the teammate who is furthest up the pitch and not
+// behind the ball, and lead them a little.
+function passBall() {
+  const mates = teams.ember.filter((p) => !p.isKeeper && p !== controlled);
+  let best = null, score = -Infinity;
+  for (const p of mates) {
+    const ahead = p.pos.z - ball.pos.z;
+    const spread = Math.abs(p.pos.x - ball.pos.x);
+    const value = ahead * 0.6 - spread * 0.35;
+    if (value > score) { score = value; best = p; }
+  }
+  if (!best) return;
+  const lead = best.pos.clone().addScaledVector(best.vel, 0.35);
+  const aim = lead.sub(ball.pos).setY(0);
+  const d = aim.length();
+  if (d < 0.6) return;
+  aim.normalize();
+  ball.kick(aim, THREE.MathUtils.clamp(d / 45, 0.3, 0.8), 0.1);
+  match.stats.shots += 0;      // a pass is not a shot
+  audio.kick(0.35);
 }
 
 // ---------- possession ----------
@@ -264,13 +320,16 @@ function frame(now) {
     rig.update(dt, ball, controlled);
   } else if (phase === 'play') {
     if (input.hit('tackle')) tackle();
+    if (input.hit('pass')) passBall();
+    for (let i = 0; i < STRATEGIES.length; i++) if (input.pressedKey && input.pressedKey(String(i + 1))) setStrategy(i);
     // controlled movement
     const ax = input.axis();
     const sprint = input.down('sprint') && controlled.stamina > 0.02;
     const desired = new THREE.Vector3(ax.x, 0, ax.z);
     if (desired.lengthSq() > 0) desired.normalize().multiplyScalar(sprint ? PLAYER.sprint : PLAYER.speed);
     controlled.step(dt, desired, sprint);
-    controlled.stamina = Math.max(0, Math.min(1, controlled.stamina + (sprint && desired.lengthSq() > 0 ? -PLAYER.staminaDrain : PLAYER.staminaRegen) * dt));
+    const drain = PLAYER.staminaDrain * strategy.drain;
+    controlled.stamina = Math.max(0, Math.min(1, controlled.stamina + (sprint && desired.lengthSq() > 0 ? -drain : PLAYER.staminaRegen) * dt));
     match.clampPlayer(controlled);
 
     // charge shot
@@ -334,7 +393,7 @@ function frame(now) {
 const shotParam = new URLSearchParams(location.search).get('shot');
 const shotApi = {
   match, ball, teams, camera, rig, placeTeams, hud,
-  showResult() { hud.showResult(match, { shots: 12, goals: 3, possession: { ember: 34, azure: 26 } }); },
+  showResult() { hud.showResult(match, match.stats); },   // the pose sets the stats it claims
   hudGoalFlash() { document.getElementById('board').classList.add('urgent'); },
 };
 if (shotParam && SHOTS[shotParam]) {
@@ -358,7 +417,8 @@ function hideHudForShot(name) {
 // expose for the capture harness
 window.__topBins = {
   match, ball, teams, scene, camera, renderer, minimap,
-  phase: () => phase, paused: () => paused, setPaused, tackle,
+  phase: () => phase, paused: () => paused, setPaused, tackle, passBall, setStrategy,
+  strategy: () => strategy.key, spectators: () => crowdCount,
 };
 
 // mouse and touch: a click on any overlay does what its caption promises

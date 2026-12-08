@@ -2,11 +2,12 @@
 // sets up a scene state and freezes the clock, so every screenshot is a real
 // render of this code and can be rebuilt byte-for-byte.
 //
-//   start  : the kickoff, camera low behind Ember, both teams in shape
-//   attack : Ember on the ball in the final third, defender closing
-//   goal   : the ball in the net, scoreboard lit, celebration
-//   card   : a yellow card walk-off, the referee pointing to the tunnel
-//   full   : the final whistle, the result panel
+//   start  : the bowl, from behind Ember's own goal — crowd, roof, both shapes
+//   attack : the chase camera, low and close, on the ball in the final third
+//   goal   : side-on from the near post, the ball in the net
+//   full   : the final whistle, high from the corner, the result panel up
+//
+// The four cameras are deliberately far apart: no two stills share a viewpoint.
 
 import * as THREE from 'three';
 
@@ -17,48 +18,67 @@ export const SHOTS = {
     w.ball.reset(3, -6);
     w.ball.vel.set(-4, 0, 10);
     w.placeTeams('midfield');
-    w.camera.position.set(0, 10, -40);
+    w.camera.position.set(0, 17, -66);
     w.rig.focus.set(0, 0, 4);
-    w.camera.lookAt(0, 0.8, 10);
+    w.camera.lookAt(0, 2.4, 8);
   },
+
   attack(w) {
     w.match.reset();
     w.match.clock = 61.5; w.match.half = 2;
-    w.ball.reset(10, 26);
-    w.ball.vel.set(2, 0, 8);
+    w.match.score.ember = 1; w.match.score.azure = 1;
     w.placeTeams('attack');
-    w.camera.position.set(-4, 12, 2);
-    w.rig.focus.set(4, 0, 22);
-    w.camera.lookAt(4, 1, 24);
+    const onBall = w.teams.ember[5];
+    onBall.place(8.4, 24.6); onBall.group.rotation.y = Math.PI; onBall.facing = Math.PI;
+    onBall.poseRun(1.15, 0.9);
+    const cb = w.teams.azure[1];                 // the defender coming across to him
+    cb.place(5.2, 28.4); cb.group.rotation.y = -0.5; cb.facing = -0.5;
+    cb.poseRun(3.3, 0.7);
+    const runner = w.teams.ember[6];             // the runner he is about to release
+    runner.place(15.2, 29.5); runner.group.rotation.y = Math.PI; runner.facing = Math.PI;
+    runner.poseRun(0.4, 0.85);
+    w.ball.reset(8.9, 25.6);
+    w.ball.vel.set(1.5, 0, 7);
+    // chase camera: over his shoulder, near the turf, goal and crowd ahead
+    w.camera.position.set(6.6, 1.95, 17.2);
+    w.rig.focus.set(9, 0, 25);
+    w.camera.lookAt(9.4, 1.12, 26.5);
   },
+
   goal(w) {
     w.match.reset();
     w.match.clock = 63; w.match.half = 2;
     w.match.score.ember = 2; w.match.score.azure = 1;
     w.ball.reset(0.6, 50.7);   // on the line, inside the net
     w.placeTeams('celebrate');
-    w.camera.position.set(-6, 10, 30);
-    w.camera.lookAt(0, 2, 50);
+    // the scorer, arms up, running away from the net; keeper on his knees
+    const sc = w.teams.ember[5];
+    sc.place(6.5, 47.5); sc.group.rotation.y = Math.PI * 0.85; sc.facing = Math.PI * 0.85;
+    sc.arms[0].rotation.z = -1.15; sc.arms[1].rotation.z = 1.15;
+    sc.arms[0].rotation.x = -0.5; sc.arms[1].rotation.x = -0.5;
+    sc.poseRun(0.6, 0.55);
+    const kp = w.teams.azure[0];
+    kp.place(0.2, 49.2); kp.group.rotation.y = Math.PI; kp.facing = Math.PI;
+    kp.group.position.y = -0.18;
+    // from the near post, low: the net, the keeper and the crowd behind it
+    w.camera.position.set(16, 3.1, 41);
+    w.rig.focus.set(2, 1, 46);
+    w.camera.lookAt(0.6, 0.9, 50.4);
     w.hudGoalFlash();
   },
-  card(w) {
-    w.match.reset();
-    w.match.clock = 88;
-    w.match.score.ember = 1; w.match.score.azure = 1;
-    w.ball.reset(-6, 6);
-    w.placeTeams('card');
-    w.camera.position.set(10, 8, -2);
-    w.camera.lookAt(-6, 1.2, 8);
-  },
+
   full(w) {
     w.match.reset();
     w.match.clock = 120; w.match.half = 2;
     w.match.score.ember = 3; w.match.score.azure = 1;
     w.match.winner = 'ember';
+    w.match.stats = { shots: 9, goals: 3, possession: { ember: 41, azure: 33 } };
     w.ball.reset(6, 30);
     w.placeTeams('celebrate');
-    w.camera.position.set(-10, 14, -34);
-    w.camera.lookAt(0, 1, 0);
+    // high from the corner, the whole bowl in frame behind the result panel
+    w.camera.position.set(-52, 30, -34);
+    w.rig.focus.set(0, 0, 6);
+    w.camera.lookAt(0, 1.5, 8);
     w.showResult();
   },
 };

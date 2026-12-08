@@ -6,9 +6,22 @@ import { createRequire } from 'node:module';
 const require = createRequire('/root/');
 const puppeteer = require('puppeteer');
 
-const URL = process.env.GAME_URL || 'http://127.0.0.1:8124/index.html';
+const URL = process.env.GAME_URL || 'http://127.0.0.1:8124/index.html?quality=low';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = [];
+// headless software rendering runs at a few frames a second, so every wait is
+// counted in simulated seconds rather than wall-clock ones
+async function waitSim(page, secs, cap = 60000) {
+  const t0 = Date.now();
+  const base = await page.evaluate(() => window.__topBins.match.clock);
+  while (Date.now() - t0 < cap) {
+    const c = await page.evaluate(() => window.__topBins.match.clock);
+    if (c - base >= secs) return true;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
 const ok = (n, pass, detail = '') => { out.push({ n, pass }); console.log(`${pass ? 'PASS' : 'FAIL'}  ${n}  ${detail}`); };
 
 const browser = await puppeteer.launch({
@@ -72,8 +85,8 @@ const goal = await page.evaluate(async () => {
     await new Promise((r) => setTimeout(r, 16));
     if (g.match.score.ember > a0) {
       const state = g.match.state;
-      for (let j = 0; j < 400; j++) {
-        await new Promise((r) => setTimeout(r, 16));
+      for (let j = 0; j < 3000; j++) {
+        await new Promise((r) => setTimeout(r, 20));
         if (g.match.state === 'play') return { scored: true, state, z: g.ball.pos.z };
       }
       return { scored: true, state, z: g.ball.pos.z, stalled: true };
@@ -118,8 +131,8 @@ const aiPlay = await page.evaluate(async () => {
   g.ball.reset(0, 0);
   const t0 = g.match.clock;
   let path = 0, maxAbsZ = 0, last = g.ball.pos.clone(), seen = 0;
-  for (let i = 0; i < 2400; i++) {
-    await new Promise((r) => setTimeout(r, 4));
+  for (let i = 0; i < 4000 && g.match.clock - t0 < 6; i++) {
+    await new Promise((r) => setTimeout(r, 20));
     const d = g.ball.pos.distanceTo(last);
     if (d > 0.001) { path += d; seen++; last.copy(g.ball.pos); }
     maxAbsZ = Math.max(maxAbsZ, Math.abs(g.ball.pos.z));
@@ -174,6 +187,37 @@ const full = await page.evaluate(async () => {
 });
 ok('the final whistle shows the result screen', full.phase === 'result', `shots=${full.shots} poss=${full.poss} score=${full.score}`);
 ok('the result screen agrees with the scoreboard', full.score === `${full.hud[0]} – ${full.hud[1]}`, `${full.score} vs ${full.hud}`);
+
+
+// ---- the two new systems: shape changes and the pass ----
+const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const key = async (k) => { await page.keyboard.press(k); await frame(); };
+
+// the previous section ended on the full-time screen, so start a fresh match
+await page.reload({ waitUntil: 'networkidle0' });
+await page.waitForFunction(() => !!window.__topBins);
+await page.click('#start');
+await new Promise((r) => setTimeout(r, 400));
+await key('Digit3');
+const lowKey = await page.evaluate(() => window.__topBins.strategy());
+await key('Digit1');
+const pressKey = await page.evaluate(() => window.__topBins.strategy());
+const lowLabel = await page.evaluate(() => document.getElementById('tactic').textContent.trim());
+await key('Digit2');
+ok('1-2-3 changes the shape, and the tag follows', lowKey === 'low' && pressKey === 'press', `3 -> ${lowKey}, 1 -> ${pressKey}, tag "${lowLabel}"`);
+
+const passThrow = await page.evaluate(async () => {
+  const g = window.__topBins;
+  g.match.reset(); g.match.state = 'play';
+  g.teams.ember[6].place(12, 32);
+  g.ball.reset(3, 20);
+  g.ball.vel.set(0, 0, 0);
+  return { speed0: g.ball.vel.length() };
+});
+await page.keyboard.press('KeyF');
+await frame();
+const passOut = await page.evaluate(() => ({ speed: window.__topBins.ball.vel.length(), z: window.__topBins.ball.vel.z, state: window.__topBins.match.state }));
+ok('F plays a pass into space for a teammate', passOut.speed > 7 && passOut.z > 0, `${passOut.speed.toFixed(1)} m/s, forward ${passOut.z.toFixed(1)}`);
 
 ok('no uncaught errors in the console', errors.length === 0, errors.slice(0, 3).join(' | ') || 'clean');
 

@@ -8,11 +8,20 @@ import { HALF_L, HALF_W, PITCH } from './config.js';
 
 const v = new THREE.Vector3();
 
+// Per-team shape.  line > 0 pushes the block up the pitch, press scales how far
+// a chaser will run to win the ball back.  main.js writes ember's from the
+// tactics the player calls; azure keeps the default.
+export const teamTactics = {
+  ember: { line: 0, press: 1 },
+  azure: { line: 0, press: 1 },
+};
+
 // Which side is attacking which goal: ember attacks +Z, azure attacks -Z.
 export const attackDir = (team) => (team === 'ember' ? 1 : -1);
 
 function roleTarget(p, ball, possession) {
   const dir = attackDir(p.team);
+  const tac = teamTactics[p.team];
   const ballOwn = possession === p.team;
   const goal = new THREE.Vector3(0, 0, dir * (HALF_L - 8));
 
@@ -29,16 +38,21 @@ function roleTarget(p, ball, possession) {
   // the chaser goes to the ball whatever the possession flag says: without
   // this the two nearest players swap the "we have it" label every frame and
   // both drift upfield, leaving the ball untouched
-  if (p.chasing) return ball.pos.clone().addScaledVector(ball.vel, 0.18);
+  if (p.chasing) {
+    const t = ball.pos.clone().addScaledVector(ball.vel, 0.18 + tac.press * 0.05);
+    t.z += dir * tac.line * 1.5;      // press high, or sit off and wait
+    return t;
+  }
 
   if (ballOwn) {
     // support play: spread ahead of the ball, one player makes a run
-    const offset = p.role === 'fwd' ? 22 : p.role === 'mid' ? 14 : -6;
+    const offset = (p.role === 'fwd' ? 22 : p.role === 'mid' ? 14 : -6) * (1 + tac.line * 0.22);
     return new THREE.Vector3(ball.pos.x * 0.5 + p.home.x * 0.55, 0, ball.pos.z + dir * offset);
   }
 
   // without the ball: chase if nearest, else hold a defensive shape
-  const z = ball.pos.z + (p.role === 'def' ? -dir * 16 : p.role === 'mid' ? -dir * 6 : dir * 6) * 0.6;
+  const z = ball.pos.z + (p.role === 'def' ? -dir * 16 : p.role === 'mid' ? -dir * 6 : dir * 6) * 0.6
+    + dir * tac.line * 7;
   return new THREE.Vector3(p.home.x * 0.8, 0, Math.max(-HALF_L + 4, Math.min(HALF_L - 4, z)));
 }
 

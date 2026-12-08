@@ -8,7 +8,8 @@ const MAP = {
   KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
   ShiftLeft: 'sprint', ShiftRight: 'sprint',
-  Space: 'shoot', KeyC: 'switch', KeyP: 'pause', KeyM: 'mute', KeyR: 'restart', KeyX: 'tackle', Escape: 'pause',
+  Space: 'shoot', KeyC: 'switch', KeyP: 'pause', KeyM: 'mute', KeyR: 'restart', KeyX: 'tackle', Escape: 'pause', KeyF: 'pass',
+  Digit1: 't1', Digit2: 't2', Digit3: 't3',
 };
 
 addEventListener('keydown', (e) => {
@@ -32,6 +33,8 @@ export const input = {
     if (pressed.has(a)) { pressed.delete(a); return true; }
     return false;
   },
+  // the tactic keys are read by name, so 1/2/3 stay one line in main
+  pressedKey: (a) => input.hit('t' + a),
   clear: () => { held.clear(); pressed.clear(); },
   axis() {
     const x = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);

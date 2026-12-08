@@ -19,7 +19,7 @@ function pitchTexture() {
   // mown stripes along the length
   const stripes = 12;
   for (let i = 0; i < stripes; i++) {
-    g.fillStyle = i % 2 ? '#2f7a43' : '#358749';
+    g.fillStyle = i % 2 ? '#3a8f52' : '#43985c';
     g.fillRect(0, (h / stripes) * i, w, h / stripes);
   }
   // subtle wear in the goal mouths
@@ -113,32 +113,116 @@ function goal(scene, zSign, color) {
   return grp;
 }
 
+// A small seeded generator, so the same crowd is in the same seats on every
+// run: screenshots have to be reproducible.
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+// The stands: five tiers on all four sides, with a roof over the back rows.
+// Returns the seat spots so the crowd can be seated on them.
 function stands(scene) {
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x141a22, roughness: 0.9 });
-  const seatA = new THREE.MeshStandardMaterial({ color: 0x2a1a14, roughness: 0.8 });
-  const seatB = new THREE.MeshStandardMaterial({ color: 0x0e2230, roughness: 0.8 });
-  const tiers = 5;
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x1c2530, roughness: 0.9 });
+  const seatA = new THREE.MeshStandardMaterial({ color: 0x3a2318, roughness: 0.8 });
+  const seatB = new THREE.MeshStandardMaterial({ color: 0x11303f, roughness: 0.8 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x0f1620, roughness: 0.75, side: THREE.DoubleSide });
+  const tiers = 5, depth = 3.2;
+  const seats = [];
   for (const side of [-1, 1]) {
     for (let t = 0; t < tiers; t++) {
       const h = 1.4 + t * 1.3;
-      const depth = 3.2;
-      const w = (PITCH.width + 34);
+      const w = PITCH.width + 34;
+      const z = side * (HALF_L + 10 + t * depth);
       const step = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), concrete);
-      step.position.set(0, h / 2, side * (HALF_L + 10 + t * depth));
+      step.position.set(0, h / 2, z);
+      step.receiveShadow = true;
       scene.add(step);
-      const seats = new THREE.Mesh(new THREE.BoxGeometry(w - 2, 0.5, depth * 0.7), t % 2 ? seatA : seatB);
-      seats.position.set(0, h + 0.2, side * (HALF_L + 10 + t * depth));
-      scene.add(seats);
+      const row = new THREE.Mesh(new THREE.BoxGeometry(w - 2, 0.5, depth * 0.7), t % 2 ? seatA : seatB);
+      row.position.set(0, h + 0.2, z);
+      scene.add(row);
+      seats.push({ axis: 'z', side, h: h + 0.55, at: z, span: w - 6 });
     }
     for (let t = 0; t < tiers; t++) {
       const h = 1.4 + t * 1.3;
-      const depth = 3.2;
+      const x = side * (HALF_W + 10 + t * depth);
       const step = new THREE.Mesh(new THREE.BoxGeometry(depth, h, PITCH.width + 34), concrete);
-      step.position.set(side * (HALF_W + 10 + t * depth), h / 2, 0);
+      step.position.set(x, h / 2, 0);
+      step.receiveShadow = true;
       scene.add(step);
-      const seats = new THREE.Mesh(new THREE.BoxGeometry(depth * 0.7, 0.5, PITCH.width + 32), t % 2 ? seatB : seatA);
-      seats.position.set(side * (HALF_W + 10 + t * depth), h + 0.2, 0);
-      scene.add(seats);
+      const row = new THREE.Mesh(new THREE.BoxGeometry(depth * 0.7, 0.5, PITCH.width + 32), t % 2 ? seatB : seatA);
+      row.position.set(x, h + 0.2, 0);
+      scene.add(row);
+      seats.push({ axis: 'x', side, h: h + 0.55, at: x, span: PITCH.width + 26 });
+    }
+    // a roof over the top tier, so the stands read as a bowl and not as steps
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(PITCH.width + 40, 0.5, 14), roofMat);
+    roof.position.set(0, 9.5, side * (HALF_L + 8 + tiers * depth * 0.6));
+    roof.rotation.x = side * 0.12;
+    scene.add(roof);
+  }
+  return seats;
+}
+
+// Twenty-odd thousand spectators is too many meshes; one instanced body and one
+// instanced head per stand carries the whole crowd in two draw calls.
+function crowd(scene, seatRows) {
+  const rand = rng(20261208);
+  const bodies = [], heads = [], colors = [], headColors = [];
+  const shirtPalette = [0xff7a35, 0x2f8fd8, 0xf2efe6, 0x2a2f36, 0xd8b23a, 0x8a3fd8, 0x30b07a];
+  const skinPalette = [0xf0c8a0, 0xd8a273, 0xa9714b, 0x7d4a2b, 0x5c3520];
+
+  for (const row of seatRows) {
+    const n = Math.floor(row.span / 1.35);
+    for (let i = 0; i < n; i++) {
+      if (rand() < 0.18) continue;                    // empty seats
+      const along = -row.span / 2 + (i + 0.5) * (row.span / n) + (rand() - 0.5) * 0.3;
+      const out = row.side * (row.axis === 'z' ? 0.2 : 0.2) + (rand() - 0.5) * 0.25;
+      const p = row.axis === 'z'
+        ? new THREE.Vector3(along, row.h, row.at + out)
+        : new THREE.Vector3(row.at + out, row.h, along);
+      const s = 0.85 + rand() * 0.3;
+      bodies.push({ p, s, color: shirtPalette[Math.floor(rand() * shirtPalette.length)] });
+      heads.push({ p: p.clone().setY(p.y + 0.52 * s), s, color: skinPalette[Math.floor(rand() * skinPalette.length)] });
+    }
+  }
+
+  const bodyGeo = new THREE.CapsuleGeometry(0.22, 0.34, 2, 6);
+  const headGeo = new THREE.SphereGeometry(0.16, 8, 6);
+  const bodyMat = new THREE.MeshLambertMaterial({});
+  const headMat = new THREE.MeshLambertMaterial({});
+  const bi = new THREE.InstancedMesh(bodyGeo, bodyMat, bodies.length);
+  const hi = new THREE.InstancedMesh(headGeo, headMat, heads.length);
+  const m = new THREE.Matrix4();
+  const col = new THREE.Color();
+  bodies.forEach((b, i) => {
+    m.compose(b.p, new THREE.Quaternion(), new THREE.Vector3(b.s, b.s, b.s));
+    bi.setMatrixAt(i, m);
+    bi.setColorAt(i, col.setHex(b.color));
+  });
+  heads.forEach((b, i) => {
+    m.compose(b.p, new THREE.Quaternion(), new THREE.Vector3(b.s, b.s, b.s));
+    hi.setMatrixAt(i, m);
+    hi.setColorAt(i, col.setHex(b.color));
+  });
+  bi.instanceMatrix.needsUpdate = true;
+  hi.instanceMatrix.needsUpdate = true;
+  scene.add(bi, hi);
+  return bodies.length;
+}
+
+// Advertising boards along both touchlines: cheap emissive panels that give the
+// pitch an edge and a light source of their own.
+function adBoards(scene) {
+  const cols = [0xff7a35, 0xf2efe6, 0x2f8fd8, 0xf2efe6];
+  let i = 0;
+  for (const side of [-1, 1]) {
+    for (let z = -HALF_L + 6; z < HALF_L - 6; z += 12) {
+      const panel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.9, 10),
+        new THREE.MeshBasicMaterial({ color: cols[i++ % cols.length] }));
+      panel.position.set(side * (HALF_W + 3.2), 0.45, z + 3);
+      scene.add(panel);
     }
   }
 }
@@ -160,7 +244,7 @@ function floodlight(scene, x, z) {
   lamp.lookAt(0, 0, 0);
   lamp.translateZ(0.28);
   scene.add(lamp);
-  const light = new THREE.PointLight(0xfff0d0, 260, 120, 1.6);
+  const light = new THREE.PointLight(0xfff0d0, 420, 150, 1.4);
   light.position.set(x, 23, z);
   scene.add(light);
 }
@@ -177,20 +261,22 @@ export function buildStadium(scene, renderer) {
   // the apron of darker turf around the markings
   const apron = new THREE.Mesh(
     new THREE.PlaneGeometry(PITCH.width + 16, PITCH.length + 16),
-    new THREE.MeshStandardMaterial({ color: 0x1d4a2b, roughness: 1 }));
+    new THREE.MeshStandardMaterial({ color: 0x27593a, roughness: 1 }));
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = -0.02;
   scene.add(apron);
 
   goal(scene, -1, 0xff8a5c);
   goal(scene, +1, 0x7fd4ff);
-  stands(scene);
+  const seatRows = stands(scene);
+  const spectators = crowd(scene, seatRows);
+  adBoards(scene);
   for (const x of [-HALF_W - 16, HALF_W + 16]) for (const z of [-HALF_L - 16, HALF_L + 16]) floodlight(scene, x, z);
 
   // night sky: a gradient dome plus a few stand-in stars
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(400, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0x070b12, side: THREE.BackSide }));
+    new THREE.MeshBasicMaterial({ color: 0x0d1c2e, side: THREE.BackSide }));
   scene.add(sky);
   const starGeo = [];
   for (let i = 0; i < 220; i++) {
@@ -201,6 +287,6 @@ export function buildStadium(scene, renderer) {
     new THREE.PointsMaterial({ color: 0xcfd8e3, size: 0.9, sizeAttenuation: true, transparent: true, opacity: 0.8 }));
   scene.add(stars);
 
-  scene.fog = new THREE.Fog(0x070b12, 120, 320);
-  return { pitch, tex };
+  scene.fog = new THREE.Fog(0x122a3a, 190, 420);
+  return { pitch, tex, spectators };
 }
