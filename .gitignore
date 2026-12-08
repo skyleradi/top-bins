@@ -13,3 +13,9 @@ out2/
 
 node_modules/
 *.log
+
+# local bundle inputs
+hermes-upload.db
+bundle.tar.gz
+bundle.log
+prompt.txt
