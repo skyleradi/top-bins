@@ -1,6 +1,6 @@
 [
-  { "name": "1-kickoff.jpg", "query": "?shot=start" },
+  { "name": "1-lineup.jpg", "query": "?shot=menu" },
   { "name": "2-attack.jpg", "query": "?shot=attack" },
-  { "name": "3-goal.jpg", "query": "?shot=goal" },
-  { "name": "4-fulltime.jpg", "query": "?shot=full" }
+  { "name": "3-bench.jpg", "query": "?shot=subs" },
+  { "name": "4-bracket.jpg", "query": "?shot=bracket" }
 ]

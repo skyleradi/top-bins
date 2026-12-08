@@ -12,7 +12,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 const require = createRequire('/root/');
 const puppeteer = require('puppeteer');
 
-const BASE = process.env.BASE ?? 'http://127.0.0.1:8124';
+const BASE = process.env.BASE ?? 'http://127.0.0.1:8125';
 const shots = JSON.parse(readFileSync(new URL('./shots.json', import.meta.url)));
 const only = process.argv.slice(2);
 const outDir = new URL('./screenshots/', import.meta.url);
@@ -24,7 +24,7 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
 });
 const page = await browser.newPage();
-await page.setViewport({ width: 1024, height: 576, deviceScaleFactor: 1 });
+await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1 });
 
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

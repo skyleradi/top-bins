@@ -8,7 +8,7 @@ const MAP = {
   KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
   ShiftLeft: 'sprint', ShiftRight: 'sprint',
-  Space: 'shoot', KeyC: 'switch', KeyP: 'pause', KeyM: 'mute', KeyR: 'restart', KeyX: 'tackle', Escape: 'pause', KeyF: 'pass',
+  Space: 'shoot', KeyC: 'switch', KeyP: 'pause', KeyM: 'mute', KeyR: 'restart', KeyX: 'tackle', Escape: 'pause', KeyF: 'pass', KeyT: 'subs',
   Digit1: 't1', Digit2: 't2', Digit3: 't3',
 };
 

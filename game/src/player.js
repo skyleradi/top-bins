@@ -2,6 +2,10 @@
 // knee, a two-segment arm with an elbow, a neck and a head.  Still low-poly, but
 // the silhouette is a person rather than a stack of boxes: the run cycle bends
 // the knees and the elbows, and the torso leans into the sprint.
+//
+// A footballer carries the ratings from squad.js: pace sets how fast he can run,
+// control how quickly he turns, fitness how slowly he tires.  The shirt, shorts
+// and socks come from his nation's kit, so the same model plays for all sixteen.
 
 import * as THREE from 'three';
 import { PLAYER, TEAM } from './config.js';
@@ -45,14 +49,15 @@ function numberTexture(n) {
 }
 
 export class Player {
-  constructor({ team, role, number, isKeeper = false, isControlled = false }) {
-    const kit = TEAM[team];
-    const shirtColor = isKeeper ? kit.keeper : kit.shirt;
+  constructor({ team, role, number, isKeeper = false, isControlled = false, kit, squad }) {
+    const colors = kit ?? TEAM[team];
+    const shirtColor = isKeeper ? colors.keeper : colors.shirt;
     this.team = team;
     this.role = role;
     this.number = number;
     this.isKeeper = isKeeper;
     this.controlled = isControlled;
+    this.squad = squad;
     this.home = new THREE.Vector3();
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
@@ -60,9 +65,16 @@ export class Player {
     this.stamina = 1;
     this.runPhase = 0;
 
+    const attr = squad?.attr ?? { pace: 72, power: 72, control: 72, passing: 72, handling: 72, fitness: 72 };
+    this.attr = attr;
+    // one rating, one visible difference: a 96 does not run like a 60
+    this.paceScale = 0.88 + attr.pace * 0.0022;
+    this.turnScale = 0.78 + attr.control * 0.0034;
+    this.fitness = 0.72 + attr.fitness * 0.0056;
+
     const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.62 });
-    const shorts = new THREE.MeshStandardMaterial({ color: kit.shorts, roughness: 0.7 });
-    const sock = new THREE.MeshStandardMaterial({ color: isKeeper ? kit.keeper : kit.sock, roughness: 0.78 });
+    const shorts = new THREE.MeshStandardMaterial({ color: colors.shorts, roughness: 0.7 });
+    const sock = new THREE.MeshStandardMaterial({ color: isKeeper ? colors.keeper : colors.sock, roughness: 0.78 });
     const skin = new THREE.MeshStandardMaterial({ color: SKIN[number % SKIN.length], roughness: 0.85 });
     const hair = new THREE.MeshStandardMaterial({ color: HAIR[(number * 3) % HAIR.length], roughness: 1 });
     const boot = new THREE.MeshStandardMaterial({ color: 0x101012, roughness: 0.35, metalness: 0.35 });
@@ -85,7 +97,7 @@ export class Player {
     this.chest.castShadow = true;
     g.add(this.chest);
 
-    const collar = new THREE.Mesh(geo.collar, new THREE.MeshStandardMaterial({ color: kit.trim || 0xffffff, roughness: 0.7 }));
+    const collar = new THREE.Mesh(geo.collar, new THREE.MeshStandardMaterial({ color: colors.trim || 0xffffff, roughness: 0.7 }));
     collar.position.y = 1.5;
     collar.rotation.x = Math.PI / 2;
     g.add(collar);
@@ -196,9 +208,9 @@ export class Player {
 
   // Move by a desired velocity, clamp to speed, face the way we run, animate.
   step(dt, desired, sprinting) {
-    const max = sprinting ? PLAYER.sprint : PLAYER.speed;
+    const max = (sprinting ? PLAYER.sprint : PLAYER.speed) * this.paceScale;
     const dv = desired.clone().sub(this.vel);
-    const maxDv = PLAYER.accel * dt;
+    const maxDv = PLAYER.accel * dt * this.paceScale;
     if (dv.length() > maxDv) dv.setLength(maxDv);
     this.vel.add(dv);
     if (this.vel.length() > max) this.vel.setLength(max);
@@ -212,7 +224,7 @@ export class Player {
       let d = want - this.facing;
       while (d > Math.PI) d -= Math.PI * 2;
       while (d < -Math.PI) d += Math.PI * 2;
-      this.facing += d * Math.min(1, PLAYER.turn * dt);
+      this.facing += d * Math.min(1, PLAYER.turn * this.turnScale * dt);
       this.group.rotation.y = this.facing;
     }
 
@@ -250,26 +262,35 @@ export class Player {
   }
 }
 
-// Builds both sides: 6 outfield players and a keeper each, in a 4-2-1 shape.
-export function buildTeams(scene) {
-  const all = { ember: [], azure: [] };
-  const shape = [
-    { role: 'gk', x: 0, z: -46 },
-    { role: 'def', x: -14, z: -28 }, { role: 'def', x: 14, z: -28 },
-    { role: 'mid', x: -20, z: -8 }, { role: 'mid', x: 20, z: -8 },
-    { role: 'fwd', x: -8, z: 12 }, { role: 'fwd', x: 9, z: 12 },
-  ];
-  for (const team of ['ember', 'azure']) {
-    const flip = team === 'azure' ? -1 : 1;
-    shape.forEach((s, i) => {
-      const p = new Player({
-        team, role: s.role, number: i + 1, isKeeper: s.role === 'gk',
-        isControlled: team === 'ember' && s.role === 'fwd' && i === 5,
-      });
-      p.place(s.x * flip, s.z * flip);
-      scene.add(p.group);
-      all[team].push(p);
+// The seven slots of the 1-2-2-2 shape, in metres from the centre spot, from
+// this team's own goal end.  Both sides are built from the same list, mirrored.
+export const SLOTS = [
+  { role: 'GK', x: 0, z: -46 },
+  { role: 'DEF', x: -14, z: -28 }, { role: 'DEF', x: 14, z: -28 },
+  { role: 'MID', x: -20, z: -8 }, { role: 'MID', x: 20, z: -8 },
+  { role: 'FWD', x: -8, z: 12 }, { role: 'FWD', x: 9, z: 12 },
+];
+
+// Build seven footballers for one side from a list of squad players.  The list
+// is ordered keeper first, then the six outfield slots, exactly as SLOTS reads.
+export function buildSide(scene, team, kit, squadPlayers, controlledIndex = 5) {
+  const out = [];
+  SLOTS.forEach((slot, i) => {
+    const data = squadPlayers[i];
+    const p = new Player({
+      team, role: slot.role, number: data?.number ?? i + 1,
+      isKeeper: slot.role === 'GK', isControlled: team === 'ember' && i === controlledIndex,
+      kit, squad: data,
     });
-  }
-  return all;
+    const flip = team === 'azure' ? -1 : 1;
+    p.place(slot.x * flip, slot.z * flip);
+    scene.add(p.group);
+    out.push(p);
+  });
+  return out;
+}
+
+// Both sides at once, for the menu's idle scene and the first kickoff.
+export function buildTeams(scene) {
+  return { ember: [], azure: [] };
 }

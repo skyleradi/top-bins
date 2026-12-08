@@ -1,7 +1,7 @@
-// The HUD: scoreboard, clock, power and stamina bars, overlays.  It reads the
-// match state every frame and writes only what changed to the DOM.
+// The HUD: scoreboard, clock, power and stamina bars, stage chip and overlays.
+// It reads the match state every frame and writes only what changed to the DOM.
 
-import { MATCH } from './config.js';
+import { nation } from './squad.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -10,9 +10,13 @@ export class Hud {
     this.el = {
       board: $('board'), clock: $('clock'), half: $('half'),
       scoreA: $('score-a'), scoreB: $('score-b'),
+      crestA: $('crest-a'), crestB: $('crest-b'),
+      abbrA: $('abbr-a'), abbrB: $('abbr-b'),
+      stage: $('stage'),
       power: $('power-fill'), stamina: $('stamina-fill'),
-      start: $('start'), result: $('result'),
-      resKicker: $('res-kicker'), resVerdict: $('res-verdict'), resScore: $('res-score'), resTitle: $('res-title'),
+      result: $('result'),
+      resKicker: $('res-kicker'), resVerdict: $('res-verdict'), resScore: $('res-score'),
+      resTitle: $('res-title'), resScorers: $('res-scorers'), resNext: $('res-next'),
       stShots: $('st-shots'), stGoals: $('st-goals'), stPoss: $('st-poss'),
     };
     this.last = {};
@@ -22,6 +26,26 @@ export class Hud {
     if (this.last[key] === val) return;
     this.last[key] = val;
     fn(val);
+  }
+
+  // A nation's flag bands become the little crest beside its name, so the
+  // scoreboard says which two countries are playing without a caption.
+  setTeams(home, away) {
+    const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+    const crest = (flag) => {
+      const [dir, a, b, c] = flag;
+      const deg = dir === 'v' ? '90deg' : '180deg';
+      return `linear-gradient(${deg}, ${hex(a)} 0 33.4%, ${hex(b)} 33.4% 66.7%, ${hex(c)} 66.7% 100%)`;
+    };
+    this.el.crestA.style.background = crest(nation(home).flag);
+    this.el.crestB.style.background = crest(nation(away).flag);
+    this.el.abbrA.textContent = nation(home).abbr ?? home;
+    this.el.abbrB.textContent = nation(away).abbr ?? away;
+    this.set('teams', home + away, () => {});
+  }
+
+  setStage(text) {
+    this.set('stage', text, (v) => { if (this.el.stage) this.el.stage.textContent = v; });
   }
 
   update(match, power, stamina) {
@@ -37,21 +61,24 @@ export class Hud {
     this.set('stamina', Math.round(stamina * 100), (v) => { e.stamina.style.width = v + '%'; });
   }
 
-  hideStart() { this.el.start.classList.add('hidden'); }
+  hideStart() { const s = $('start'); if (s) s.classList.add('hidden'); }
 
-  showResult(match, stats) {
+  // ctx: { kicker, verdict, title, scorers, next }
+  showResult(match, stats, home, away, ctx = {}) {
     const e = this.el;
-    const win = match.winner === 'ember', draw = match.winner === 'draw';
-    e.resKicker.textContent = 'Full time · ' + (match.goldenGoal ? 'last light' : 'night league');
-    e.resVerdict.textContent = win ? 'You win' : draw ? 'Honours even' : 'Azure take it';
-    e.resScore.textContent = `${match.score.ember} – ${match.score.azure}`;
-    e.resTitle.textContent = win ? 'TOP BINS' : draw ? 'SPLIT THE POINTS' : 'SO CLOSE';
+    e.resKicker.textContent = ctx.kicker ?? 'Full time';
+    e.resVerdict.textContent = ctx.verdict ?? '';
+    e.resScore.innerHTML = `${match.score.ember} &ndash; ${match.score.azure}`;
+    e.resTitle.textContent = ctx.title ?? '';
     e.stShots.textContent = stats.shots;
     e.stGoals.textContent = stats.goals;
     const total = stats.possession.ember + stats.possession.azure || 1;
     e.stPoss.textContent = Math.round((stats.possession.ember / total) * 100) + '%';
+    e.resScorers.textContent = ctx.scorers ?? '';
+    e.resNext.textContent = ctx.next ?? 'Press SPACE to play on';
     e.result.classList.remove('hidden');
   }
 
   hideResult() { this.el.result.classList.add('hidden'); }
+  get resultOpen() { return !this.el.result.classList.contains('hidden'); }
 }
