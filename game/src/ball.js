@@ -11,9 +11,9 @@ export class Ball {
     this.vel = new THREE.Vector3();
     this.spin = new THREE.Vector3();
 
-    const mat = new THREE.MeshStandardMaterial({ color: 0xf7f5ee, roughness: 0.55 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, emissive: 0x2a2a2a });
     const dark = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.5 });
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(BALL.radius, 20, 14), mat);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(BALL.radius * 1.12, 20, 14), mat);
     mesh.castShadow = true;
     // five dark pentagon-ish caps so the roll is visible
     const capGeo = new THREE.CircleGeometry(BALL.radius * 0.42, 5);

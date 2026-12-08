@@ -26,6 +26,11 @@ function roleTarget(p, ball, possession) {
     return new THREE.Vector3(Math.max(-6, Math.min(6, ball.pos.x * 0.35)), 0, ownGoal.z);
   }
 
+  // the chaser goes to the ball whatever the possession flag says: without
+  // this the two nearest players swap the "we have it" label every frame and
+  // both drift upfield, leaving the ball untouched
+  if (p.chasing) return ball.pos.clone().addScaledVector(ball.vel, 0.18);
+
   if (ballOwn) {
     // support play: spread ahead of the ball, one player makes a run
     const offset = p.role === 'fwd' ? 22 : p.role === 'mid' ? 14 : -6;
@@ -33,11 +38,6 @@ function roleTarget(p, ball, possession) {
   }
 
   // without the ball: chase if nearest, else hold a defensive shape
-  const distBall = p.pos.distanceTo(ball.pos);
-  if (p.chasing && distBall < 26) {
-    // intercept: aim a little ahead of the ball
-    return ball.pos.clone().addScaledVector(ball.vel, 0.18);
-  }
   const z = ball.pos.z + (p.role === 'def' ? -dir * 16 : p.role === 'mid' ? -dir * 6 : dir * 6) * 0.6;
   return new THREE.Vector3(p.home.x * 0.8, 0, Math.max(-HALF_L + 4, Math.min(HALF_L - 4, z)));
 }
@@ -57,6 +57,7 @@ export function updateAI(teams, ball, possession, dt) {
       p.chasing = p === chaser;
       if (p.controlled) continue;
       const t = roleTarget(p, ball, possession);
+      p.target = t.clone();          // kept for the debug readout and the tests
       const desired = t.sub(p.pos).setY(0);
       const d = desired.length();
       if (d > 0.6) {

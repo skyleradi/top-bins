@@ -13,6 +13,7 @@ import { CameraRig } from './camera.js';
 import { audio } from './audio.js';
 import { input } from './input.js';
 import { SHOTS, settle } from './shots.js';
+import { Minimap } from './minimap.js';
 
 // ---------- renderer, scene, camera ----------
 const app = document.getElementById('app');
@@ -50,6 +51,7 @@ const teams = buildTeams(scene);
 const ball = new Ball(scene);
 const match = new Match();
 const hud = new Hud();
+const minimap = new Minimap();
 
 // ---------- controlled player ----------
 let controlled = teams.ember.find((p) => p.controlled);
@@ -83,15 +85,27 @@ function shoot() {
 }
 
 // ---------- possession ----------
+// The team of the player closest to the ball, provided it is inside the
+// pressing radius: tight enough to mean something, wide enough that a loose
+// ball between two players is still somebody's.
+const POSSESSION_RADIUS = 7;
+let lastPossession = null;
 function possession() {
-  // the team of the outfield player closest to the ball within tackle range
-  let best = null, bestD = 2.6;
+  const near = { ember: Infinity, azure: Infinity };
   for (const k of ['ember', 'azure']) for (const p of teams[k]) {
     if (p.isKeeper) continue;
-    const d = p.pos.distanceTo(ball.pos);
-    if (d < bestD) { bestD = d; best = p; }
+    near[k] = Math.min(near[k], p.pos.distanceTo(ball.pos));
   }
-  return best ? best.team : null;
+  // hysteresis: the team on the ball keeps it until the other side is clearly
+  // closer, otherwise the label flickers frame to frame and both teams change job
+  const margin = 1.5;
+  let team = near.ember <= near.azure ? 'ember' : 'azure';
+  const other = team === 'ember' ? 'azure' : 'ember';
+  if (lastPossession === other && near[other] < near[team] - margin) team = other;
+  else if (lastPossession && near[lastPossession] < near[team] - margin) team = lastPossession;
+  if (Math.min(near.ember, near.azure) > POSSESSION_RADIUS) { lastPossession = null; return null; }
+  lastPossession = team;
+  return team;
 }
 
 // ---------- team placement per shot and for restarts ----------
@@ -133,7 +147,15 @@ function placeTeams(mode) {
 
 // ---------- game state ----------
 let phase = 'title';       // title | play | result
+let paused = false;
 let last = performance.now();
+
+function setPaused(on) {
+  paused = on;
+  document.getElementById('pause').classList.toggle('hidden', !on);
+  if (on) document.getElementById('pause-line').textContent =
+    `EMBER ${match.score.ember} \u2013 ${match.score.azure} AZURE`;
+}
 
 function kickOff() {
   match.reset();
@@ -149,26 +171,77 @@ function kickOff() {
 }
 
 function restart(kickTeam) {
+  match.kickoffTeam = kickTeam;
   ball.reset(0, 0);
   placeTeams('kickoff');
   match.state = STATE.PLAY;
+}
+
+// A ball over the touchline comes back in from where it left, not from the
+// centre spot: put it just inside the line and let the nearest player chase it.
+function throwIn() {
+  const side = ball.pos.x > 0 ? 1 : -1;
+  const z = Math.max(-HALF_L + 3, Math.min(HALF_L - 3, ball.pos.z));
+  ball.reset(side * (HALF_W - 0.8), z);
+  ball.vel.set(-side * 2.5, 2.2, 0);
+}
+
+// The tackle: a short burst of speed that wins the ball if you are close
+// enough, paid for in stamina so it cannot be spammed.
+let tackleCooldown = 0;
+function tackle() {
+  if (tackleCooldown > 0 || controlled.stamina < 0.2) return;
+  tackleCooldown = 0.55;
+  controlled.stamina = Math.max(0, controlled.stamina - 0.18);
+  const to = ball.pos.clone().sub(controlled.pos).setY(0);
+  const d = to.length();
+  const towards = new THREE.Vector3(Math.sin(controlled.facing), 0, Math.cos(controlled.facing));
+  controlled.pos.addScaledVector(towards, 1.5);
+  match.clampPlayer(controlled);
+  if (d < 2.8) {
+    const away = new THREE.Vector3(-to.x, 0, -to.z).normalize();
+    ball.kick(away, 0.55, 0.18);
+    audio.kick(0.8);
+  }
 }
 
 function handleEvents() {
   for (const ev of match.drain()) {
     if (ev.type === 'goal') {
       audio.goal(ev.team === 'ember');
-      setTimeout(() => restart(ev.team === 'ember' ? 'azure' : 'ember'), 600);
     } else if (ev.type === 'halftime') {
       audio.whistle();
-      setTimeout(() => restart('azure'), 500);
     } else if (ev.type === 'fulltime') {
       audio.whistle(true);
       phase = 'result';
       hud.showResult(match, match.stats);
     } else if (ev.type === 'kickoff') {
       audio.whistle();
+      restart(ev.team);
     }
+  }
+}
+
+// An AI player on the ball: shoot when the goal is in range, otherwise push the
+// ball into space.  Power follows distance, so long shots are struck harder and
+// close ones are placed; a little noise keeps it from being mechanical.
+function aiTouch(p, towards) {
+  const dir = attackDir(p.team);
+  const goal = new THREE.Vector3(0, 0, dir * HALF_L);
+  const d = goal.distanceTo(ball.pos);
+  const spread = () => (Math.random() - 0.5) * 0.18;
+  if (d < 34 && Math.abs(ball.pos.x) < 30) {
+    const aim = goal.clone().sub(ball.pos).setY(0).normalize();
+    aim.x += spread();
+    aim.normalize();
+    ball.kick(aim, THREE.MathUtils.clamp(0.98 - d / 40, 0.45, 0.95), 0.14);
+    if (p.team === 'ember') match.stats.shots += 1;
+    audio.kick(0.55);
+  } else {
+    const aim = new THREE.Vector3(Math.sign(ball.pos.x || 1) * 0.7, 0, dir).normalize();
+    aim.lerp(towards, 0.5).normalize();
+    ball.kick(aim, 0.45 + Math.random() * 0.2, 0.1);
+    if (Math.random() < 0.4) audio.kick(0.4);
   }
 }
 
@@ -177,10 +250,20 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
+  if (phase === 'play' && input.hit('pause')) setPaused(!paused);
+
+  if (paused) {
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+    return;
+  }
+  tackleCooldown = Math.max(0, tackleCooldown - dt);
+
   if (phase === 'title') {
     if (input.hit('shoot')) kickOff();
     rig.update(dt, ball, controlled);
   } else if (phase === 'play') {
+    if (input.hit('tackle')) tackle();
     // controlled movement
     const ax = input.axis();
     const sprint = input.down('sprint') && controlled.stamina > 0.02;
@@ -212,10 +295,8 @@ function frame(now) {
           // dribble: nudge the ball ahead of the run
           if (ball.speed < 6 && desired.lengthSq() > 0) ball.vel.addScaledVector(towards, 26 * dt);
         } else if (ball.speed < 18) {
-          const aim = new THREE.Vector3(0, 0, attackDir(p.team) * HALF_L).sub(ball.pos).setY(0).normalize();
-          aim.lerp(towards, 0.4).normalize();
-          ball.kick(aim, 0.35 + Math.random() * 0.25, 0.12);
-          if (Math.random() < 0.4) audio.kick(0.4);
+          // an AI touch is a decision: shoot from range, or lay it off wide
+          aiTouch(p, towards);
         }
       }
     }
@@ -229,15 +310,18 @@ function frame(now) {
     const line = match.judgeGoalLine(ball);
     if (line) {
       if (line.scored) match.goal(line.scored);
-      else { ball.reset(0, line.out === 'azure-end' ? 34 : line.out === 'ember-end' ? -34 : 0); }
+      else if (line.out === 'touchline') throwIn();
+      else ball.reset(0, line.out === 'azure-end' ? 34 : -34);
     }
     rig.update(dt, ball, controlled);
     hud.update(match, charging ? power : 0, controlled.stamina);
+    minimap.draw(teams, ball, controlled);
   } else {
     // result: a slow orbit, SPACE replays
     if (input.hit('shoot')) { hud.hideResult(); kickOff(); }
     rig.setMode('title');
     rig.update(dt, ball, controlled);
+    minimap.draw(teams, ball, controlled);
   }
 
   renderer.render(scene, camera);
@@ -257,6 +341,7 @@ if (shotParam && SHOTS[shotParam]) {
   hideHudForShot(shotParam);
   SHOTS[shotParam](shotApi);
   settle(shotApi);
+  minimap.draw(teams, ball, controlled);
   renderer.render(scene, camera);
 } else {
   requestAnimationFrame(frame);
@@ -271,4 +356,17 @@ function hideHudForShot(name) {
 }
 
 // expose for the capture harness
-window.__topBins = { match, ball, teams, scene, camera, renderer, phase: () => phase };
+window.__topBins = {
+  match, ball, teams, scene, camera, renderer, minimap,
+  phase: () => phase, paused: () => paused, setPaused, tackle,
+};
+
+// mouse and touch: a click on any overlay does what its caption promises
+for (const [id, act] of [
+  ['start', () => phase === 'title' && kickOff()],
+  ['result', () => phase === 'result' && kickOff()],
+  ['pause', () => setPaused(false)],
+]) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('click', act);
+}

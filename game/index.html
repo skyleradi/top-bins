@@ -35,8 +35,8 @@
   #board.urgent #clock{color:var(--gold)}
 
   /* ---------- lower hud ---------- */
-  #hint{position:fixed;left:26px;bottom:22px;font-size:12px;letter-spacing:.06em;color:rgba(244,241,232,.66);
-    line-height:1.9}
+  #hint{position:fixed;left:20px;top:16px;max-width:210px;font-size:11px;letter-spacing:.06em;color:rgba(244,241,232,.7);
+    line-height:2.1}
   #hint b{color:var(--paper);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);
     border-radius:5px;padding:1px 7px;font-weight:700;margin-right:5px}
   #power{position:fixed;right:28px;bottom:26px;width:170px}
@@ -69,6 +69,19 @@
   #result .verdict{color:var(--gold);letter-spacing:.32em;font-size:12px;text-transform:uppercase;margin-bottom:4px}
   #result .stats{display:flex;gap:34px;justify-content:center;margin:26px 0 8px;color:rgba(244,241,232,.7);font-size:12px}
   #result .stats b{display:block;font-size:22px;color:var(--paper);margin-bottom:3px;font-weight:800}
+#radar {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  width: 154px;
+  height: 102px;
+  border: 1px solid rgba(160, 255, 200, 0.25);
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+  background: rgba(6, 18, 14, 0.55);
+  pointer-events: none;
+}
+#pause .panel { border-color: rgba(255, 214, 106, 0.35); }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -95,14 +108,25 @@
 </div>
 
 <div id="hint" class="hud-only">
-  <b>WASD</b>run &nbsp; <b>SHIFT</b>sprint &nbsp; <b>SPACE</b>shoot / pass &nbsp; <b>C</b>switch player
+  <b>WASD</b>run &nbsp; <b>SHIFT</b>sprint &nbsp; <b>SPACE</b>shoot / pass &nbsp; <b>C</b>switch &nbsp; <b>X</b>tackle &nbsp; <b>P</b>pause
 </div>
+
+<canvas id="radar" width="154" height="102"></canvas>
 <div id="power" class="hud-only">
   <div class="lbl">SHOT POWER</div>
   <div class="bar"><div class="fill" id="power-fill"></div></div>
   <div id="stamina">
     <div class="lbl">STAMINA</div>
     <div class="bar"><div class="fill" id="stamina-fill" style="width:100%"></div></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="pause">
+  <div class="panel">
+    <div class="kicker">Time out</div>
+    <h1>PAUSED<span class="thin" id="pause-line">EMBER 0 &ndash; 0 AZURE</span></h1>
+    <p class="tagline">The clock is stopped. Nothing moves until you say so.</p>
+    <div class="press">Press P to resume</div>
   </div>
 </div>
 

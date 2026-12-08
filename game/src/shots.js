@@ -35,7 +35,7 @@ export const SHOTS = {
     w.match.reset();
     w.match.clock = 63; w.match.half = 2;
     w.match.score.ember = 2; w.match.score.azure = 1;
-    w.ball.reset(1.5, 48);
+    w.ball.reset(0.6, 50.7);   // on the line, inside the net
     w.placeTeams('celebrate');
     w.camera.position.set(-6, 10, 30);
     w.camera.lookAt(0, 2, 50);
