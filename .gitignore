@@ -23,3 +23,6 @@ prompt.txt
 hermes-merged.db
 check*.log
 finalize.log
+hermes-upload.db*
+check*.log
+finalize.log
